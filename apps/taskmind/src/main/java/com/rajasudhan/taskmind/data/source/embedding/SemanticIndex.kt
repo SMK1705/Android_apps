@@ -19,15 +19,27 @@ class SemanticIndex @Inject constructor(
     fun textFor(title: String, summary: String?): String =
         listOf(title.trim(), summary?.trim().orEmpty()).filter { it.isNotBlank() }.joinToString(". ")
 
+    /**
+     * The active embedder's similarity floor. Lives on the embedder because it's calibrated per vector
+     * space — callers ask the index rather than hard-coding a constant that only suits one embedder.
+     */
+    val searchFloor: Float get() = embedder.searchFloor
+
     /** Embed a note's [title]+[summary] and store the vector under [noteId]. No-op if it can't embed. */
     suspend fun index(noteId: Int, title: String, summary: String?) {
         val vec = embedder.embed(textFor(title, summary)) ?: return
-        dao.upsertEmbedding(NoteEmbedding(noteId, Vectors.toBytes(vec)))
+        dao.upsertEmbedding(NoteEmbedding(noteId, Vectors.toBytes(vec), embedder.id))
     }
 
-    /** Embed any notes that don't have a vector yet — a cheap catch-up for notes saved before this. */
+    /**
+     * Embed any note that lacks a vector *from the active embedder* — a cheap catch-up for notes saved
+     * before indexing existed, and the re-index that makes swapping an embedder safe (#316): a vector
+     * from a previous embedder doesn't count as present, so it gets replaced rather than compared
+     * against the new space. Existing callers already run this on Ask/Notes launch, so a swap heals
+     * itself without a migration step.
+     */
     suspend fun backfill() {
-        val have = dao.embeddedNoteIds().toHashSet()
+        val have = dao.embeddedNoteIds(embedder.id).toHashSet()
         for (note in dao.getNotesList()) {
             if (note.id !in have) index(note.id, note.title, note.summary)
         }
@@ -35,20 +47,19 @@ class SemanticIndex @Inject constructor(
 
     /**
      * Relevance scores of stored notes against [query]: note-id → cosine, for notes scoring above
-     * [floor]. Empty when [query] can't be embedded or nothing is indexed.
+     * [floor]. Only vectors from the ACTIVE embedder are considered — a stale vector from another
+     * embedder is skipped rather than scored, so a half-finished re-index degrades recall instead of
+     * inventing nonsense similarities. Empty when [query] can't be embedded or nothing is indexed.
      */
-    suspend fun scores(query: String, floor: Float): Map<Int, Float> {
+    suspend fun scores(query: String, floor: Float = searchFloor): Map<Int, Float> {
         val q = embedder.embed(query) ?: return emptyMap()
         val out = HashMap<Int, Float>()
-        for (e in dao.getAllEmbeddings()) {
-            val sim = Vectors.cosine(q, Vectors.fromBytes(e.vector))
+        for (e in dao.getAllEmbeddings(embedder.id)) {
+            val v = Vectors.fromBytes(e.vector)
+            if (v.size != q.size) continue // belt-and-braces: never cosine across dimensions
+            val sim = Vectors.cosine(q, v)
             if (sim >= floor) out[e.noteId] = sim
         }
         return out
-    }
-
-    companion object {
-        /** A note scoring at/above this to a search query is "related enough" to show without a keyword hit. */
-        const val SEARCH_FLOOR = 0.35f
     }
 }

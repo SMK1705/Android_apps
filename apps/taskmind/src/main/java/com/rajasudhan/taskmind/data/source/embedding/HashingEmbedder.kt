@@ -17,7 +17,12 @@ import javax.inject.Singleton
 @Singleton
 class HashingEmbedder @Inject constructor() : Embedder {
 
+    override val id = ID
+
     override val dimension = DIMENSION
+
+    // Tuned for THIS lexical space (see SemanticIndexTest). A neural embedder will need its own floor.
+    override val searchFloor = 0.35f
 
     override suspend fun embed(text: String): FloatArray? {
         val vec = FloatArray(DIMENSION)
@@ -42,7 +47,10 @@ class HashingEmbedder @Inject constructor() : Embedder {
         return Vectors.normalize(vec)
     }
 
-    private companion object {
+    companion object {
+        /** Vector-space identity. Bump if the featurisation, weights or DIMENSION ever change. */
+        const val ID = "hashing-v1"
+
         const val DIMENSION = 256
         const val GRAM = 3
         // Whole-word matches carry most of the weight; trigrams add fuzzy robustness without drowning them.

@@ -23,6 +23,7 @@ import com.rajasudhan.taskmind.data.local.TaskMindDatabase.Companion.MIGRATION_1
 import com.rajasudhan.taskmind.data.local.TaskMindDatabase.Companion.MIGRATION_15_16
 import com.rajasudhan.taskmind.data.local.TaskMindDatabase.Companion.MIGRATION_16_17
 import com.rajasudhan.taskmind.data.local.TaskMindDatabase.Companion.MIGRATION_17_18
+import com.rajasudhan.taskmind.data.local.TaskMindDatabase.Companion.MIGRATION_18_19
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -102,7 +103,7 @@ class MigrationTest {
         createV1Database()
 
         val db = Room.databaseBuilder(context, TaskMindDatabase::class.java, testDb)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
             .allowMainThreadQueries()
             .build()
         // Opening runs the 1→18 chain and validates the resulting schema against the current entities.
@@ -173,6 +174,36 @@ class MigrationTest {
             c.moveToNext(); assertEquals(1, c.getInt(0)); assertEquals(31, c.getInt(1))  // monthly Jan 31 -> 31
             c.moveToNext(); assertEquals(2, c.getInt(0)); assertTrue(c.isNull(1))         // daily -> null
             c.moveToNext(); assertEquals(3, c.getInt(0)); assertTrue(c.isNull(1))         // monthly, no date -> null
+        }
+        helper.close()
+    }
+
+    @Test
+    fun migration18To19_tagsExistingVectorsAsHashing_soAnUpgradeDoesNotReIndexEverything() {
+        // Every vector already stored was produced by the hashing embedder, so the new embedderId column
+        // must default to ITS id — otherwise an upgrading user's whole index would look stale and be
+        // needlessly re-embedded (or worse, be compared against a different space).
+        context.deleteDatabase(testDb)
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(testDb)
+            .callback(object : SupportSQLiteOpenHelper.Callback(18) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE note_embeddings (noteId INTEGER NOT NULL, vector BLOB NOT NULL, PRIMARY KEY(noteId))")
+                    db.execSQL("INSERT INTO note_embeddings (noteId, vector) VALUES (1, x'0102')")
+                }
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(config)
+        val db = helper.writableDatabase
+
+        MIGRATION_18_19.migrate(db)
+
+        db.query("SELECT noteId, embedderId, length(vector) FROM note_embeddings").use { c ->
+            c.moveToNext()
+            assertEquals(1, c.getInt(0))
+            assertEquals("hashing-v1", c.getString(1)) // tagged as what actually produced it
+            assertEquals(2, c.getInt(2))               // and the vector itself is untouched
         }
         helper.close()
     }

@@ -179,7 +179,7 @@ class AskEngine @Inject constructor(
 
     /** Keyword (lexical) hits first, then semantically-close notes — the same recipe as Notes search. */
     private suspend fun rank(query: String, base: List<Note>): List<Note> {
-        val scores = semanticIndex.scores(query, SemanticIndex.SEARCH_FLOOR)
+        val scores = semanticIndex.scores(query)
         val ql = query.trim().lowercase()
         fun lexical(n: Note) =
             n.title.lowercase().contains(ql) || n.summary.lowercase().contains(ql) || n.body.lowercase().contains(ql)
@@ -187,7 +187,7 @@ class AskEngine @Inject constructor(
             val sem = scores[n.id] ?: 0f
             when {
                 lexical(n) -> n to (1f + sem)
-                sem >= SemanticIndex.SEARCH_FLOOR -> n to sem
+                sem >= semanticIndex.searchFloor -> n to sem
                 else -> null
             }
             // Score first; at equal relevance a live note beats a completed one (recall still favours the plate).

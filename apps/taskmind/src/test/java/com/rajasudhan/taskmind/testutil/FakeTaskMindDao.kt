@@ -27,6 +27,10 @@ class FakeTaskMindDao : TaskMindDao {
     override suspend fun upsertEmbedding(embedding: NoteEmbedding) { embeddings[embedding.noteId] = embedding }
     override suspend fun getAllEmbeddings(): List<NoteEmbedding> = embeddings.values.toList()
     override suspend fun embeddedNoteIds(): List<Int> = embeddings.keys.toList()
+    override suspend fun getAllEmbeddings(embedderId: String): List<NoteEmbedding> =
+        embeddings.values.filter { it.embedderId == embedderId }
+    override suspend fun embeddedNoteIds(embedderId: String): List<Int> =
+        embeddings.values.filter { it.embedderId == embedderId }.map { it.noteId }
 
     // ---- suggestions ----
     override fun getPendingSuggestions(): Flow<List<Suggestion>> =

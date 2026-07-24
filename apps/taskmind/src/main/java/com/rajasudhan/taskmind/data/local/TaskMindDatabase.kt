@@ -24,7 +24,7 @@ abstract class TaskMindDatabase : RoomDatabase() {
          * so restoring one would swap in a DB that fails to open and gets quarantined into an empty one).
          * Bump this in lockstep with each new migration below.
          */
-        const val SCHEMA_VERSION = 18
+        const val SCHEMA_VERSION = 19
 
         /** v2 adds a one-line `summary` column to both tables (existing rows default to ""). */
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -215,6 +215,20 @@ abstract class TaskMindDatabase : RoomDatabase() {
         val MIGRATION_17_18 = object : Migration(17, 18) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE notes ADD COLUMN calendarEventId INTEGER")
+            }
+        }
+
+        /**
+         * Tag every stored vector with the embedder that produced it (#316), so a future neural embedder
+         * re-indexes instead of having its vectors compared against lexical ones. Existing rows were all
+         * produced by the hashing embedder, so they default to its id and need no re-index.
+         */
+        val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE note_embeddings ADD COLUMN embedderId TEXT NOT NULL DEFAULT '" +
+                        com.rajasudhan.taskmind.data.source.embedding.HashingEmbedder.ID + "'"
+                )
             }
         }
     }
