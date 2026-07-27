@@ -131,9 +131,23 @@ interface TaskMindDao {
     @Query("SELECT * FROM note_embeddings")
     suspend fun getAllEmbeddings(): List<NoteEmbedding>
 
+    /**
+     * Vectors produced by [embedderId] only. Comparing across embedders is meaningless, so every read
+     * for scoring goes through this rather than [getAllEmbeddings] (#316).
+     */
+    @Query("SELECT * FROM note_embeddings WHERE embedderId = :embedderId")
+    suspend fun getAllEmbeddings(embedderId: String): List<NoteEmbedding>
+
     /** Note ids that already have a vector, so backfill only embeds what's missing. */
     @Query("SELECT noteId FROM note_embeddings")
     suspend fun embeddedNoteIds(): List<Int>
+
+    /**
+     * Note ids already embedded BY [embedderId]. A note whose vector came from a different embedder is
+     * absent here, so backfill re-indexes it — that's what makes swapping an embedder safe.
+     */
+    @Query("SELECT noteId FROM note_embeddings WHERE embedderId = :embedderId")
+    suspend fun embeddedNoteIds(embedderId: String): List<Int>
 
     @Query("DELETE FROM suggestions")
     suspend fun deleteAllSuggestions()

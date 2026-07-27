@@ -370,7 +370,7 @@ class UnderstandingPipeline @Inject constructor(
     private suspend fun possibleDuplicateOf(item: LlmItem, dueDate: String?): String? {
         val candidate = semanticIndex.textFor(item.title, item.notes)
         // (a) Against approved notes: semantic pre-filter, then the lexical guard confirms.
-        val scored = semanticIndex.scores(candidate, SemanticIndex.SEARCH_FLOOR)
+        val scored = semanticIndex.scores(candidate)
         if (scored.isNotEmpty()) {
             dao.getAllNotes().first()
                 .filter { it.id in scored && !it.completed }

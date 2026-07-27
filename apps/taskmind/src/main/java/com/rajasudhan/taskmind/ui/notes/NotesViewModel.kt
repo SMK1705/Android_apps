@@ -222,7 +222,7 @@ class NotesViewModel @Inject constructor(
      * back to plain substring matching when nothing is indexed yet.
      */
     private suspend fun rankBySearch(q: String, notes: List<Note>): List<Note> {
-        val scores = semanticIndex.scores(q, SemanticIndex.SEARCH_FLOOR)
+        val scores = semanticIndex.scores(q)
         val ql = q.trim().lowercase()
         fun lexical(n: Note) =
             n.title.lowercase().contains(ql) || n.summary.lowercase().contains(ql) || n.body.lowercase().contains(ql)
@@ -230,7 +230,7 @@ class NotesViewModel @Inject constructor(
             val sem = scores[n.id] ?: 0f
             val relevance = when {
                 lexical(n) -> 1f + sem  // a keyword hit always shows, ranked above semantic-only matches
-                sem >= SemanticIndex.SEARCH_FLOOR -> sem
+                sem >= semanticIndex.searchFloor -> sem
                 else -> return@mapNotNull null
             }
             n to relevance

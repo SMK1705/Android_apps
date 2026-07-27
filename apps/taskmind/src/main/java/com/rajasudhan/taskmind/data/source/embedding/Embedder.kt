@@ -7,8 +7,23 @@ package com.rajasudhan.taskmind.data.source.embedding
  * embedder (e.g. EmbeddingGemma) could later drop in behind the same seam.
  */
 interface Embedder {
+    /**
+     * Stable identity of this embedder AND its vector space, stored next to every vector it produces.
+     * Cosine between vectors from different embedders is meaningless, so this is what lets a swap
+     * re-index rather than silently compare across spaces. Bump it whenever the space changes —
+     * a new model, a different dimension, or a change to how text is featurised.
+     */
+    val id: String
+
     /** Vector length every [embed] returns. Stable for a given embedder so stored vectors stay comparable. */
     val dimension: Int
+
+    /**
+     * The similarity at/above which a note counts as "related enough" to surface without a keyword hit.
+     * Calibrated PER vector space — a lexical hashing space and a neural space don't share a scale, so
+     * this travels with the embedder instead of being one global constant.
+     */
+    val searchFloor: Float
 
     /**
      * Embed [text] into an L2-normalised vector (so cosine similarity is a plain dot product), or
