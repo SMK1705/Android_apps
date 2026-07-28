@@ -69,6 +69,9 @@ fun SettingsScreen(
     val useOnDeviceLlm by viewModel.useOnDeviceLlm.collectAsState()
     val onDeviceEngine by viewModel.onDeviceEngine.collectAsState()
     val whisperStatus by viewModel.whisperStatus.collectAsState()
+    val neuralModelPresent by viewModel.neuralModelPresent.collectAsState()
+    val neuralEmbedderEnabled by viewModel.neuralEmbedderEnabled.collectAsState()
+    val neuralStatus by viewModel.neuralStatus.collectAsState()
     val llmModelPresent by viewModel.llmModelPresent.collectAsState()
     val llmStatus by viewModel.llmStatus.collectAsState()
     val hfToken by viewModel.hfToken.collectAsState()
@@ -405,6 +408,56 @@ fun SettingsScreen(
                 }
             }
             whisperStatus?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        SettingsSectionCard(accent = EngineAccent, title = "Semantic Search") {
+            Text(
+                "Search and de-duplication normally match on words. Turn this on and an on-device neural " +
+                    "model (~6 MB, Universal Sentence Encoder) matches on MEANING too — so \"plumber\" can " +
+                    "find a note about a \"kitchen tap\" with no shared words. Runs fully offline; your notes " +
+                    "never leave the device. " +
+                    (if (neuralModelPresent) "Model installed." else "No model yet — tap Download."),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Meaning-based matching", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (neuralModelPresent) "Re-indexes your notes into the neural space when on."
+                        else "Download the model first to enable this.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                com.rajasudhan.taskmind.ui.bold.BoldSwitch(
+                    checked = neuralEmbedderEnabled,
+                    onCheckedChange = { viewModel.setNeuralEmbedderEnabled(it) }
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { viewModel.downloadNeuralModel() },
+                    enabled = neuralStatus?.startsWith("Downloading") != true
+                ) { Text("Download model (~6 MB)") }
+                if (neuralModelPresent) {
+                    OutlinedButton(onClick = { viewModel.removeNeuralModel() }) { Text("Remove") }
+                }
+            }
+            if (neuralEmbedderEnabled && !neuralModelPresent) {
+                Text(
+                    "No model yet — matching stays on words until you download it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            neuralStatus?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

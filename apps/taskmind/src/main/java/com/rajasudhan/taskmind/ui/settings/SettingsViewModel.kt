@@ -69,6 +69,9 @@ class SettingsViewModel @Inject constructor(
     private val dailyBriefScheduler: com.rajasudhan.taskmind.data.source.DailyBriefScheduler,
     private val weeklyWinsScheduler: com.rajasudhan.taskmind.data.source.WeeklyWinsScheduler,
     private val askConversationStore: com.rajasudhan.taskmind.data.source.AskConversationStore,
+    private val neuralEmbedder: com.rajasudhan.taskmind.data.source.embedding.MediaPipeEmbedder,
+    private val routingEmbedder: com.rajasudhan.taskmind.data.source.embedding.RoutingEmbedder,
+    private val semanticIndex: com.rajasudhan.taskmind.data.source.embedding.SemanticIndex,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -254,6 +257,60 @@ class SettingsViewModel @Inject constructor(
                 else -> "Install failed."
             }
         }
+    }
+
+    // ---- Neural embedder (#316): opt-in on-device semantic model (~6 MB Universal Sentence Encoder) ----
+    private val _neuralModelPresent = MutableStateFlow(neuralEmbedder.isModelPresent())
+    val neuralModelPresent: StateFlow<Boolean> = _neuralModelPresent
+
+    private val _neuralEmbedderEnabled = MutableStateFlow(settingsManager.useNeuralEmbedder)
+    val neuralEmbedderEnabled: StateFlow<Boolean> = _neuralEmbedderEnabled
+
+    private val _neuralStatus = MutableStateFlow<String?>(null)
+    val neuralStatus: StateFlow<String?> = _neuralStatus
+
+    /** Download the ~6 MB sentence-embedding model, then re-check presence and re-resolve routing. */
+    fun downloadNeuralModel() {
+        viewModelScope.launch {
+            _neuralStatus.value = "Downloading model… 0%"
+            val err = modelDownloader.download(
+                com.rajasudhan.taskmind.data.source.embedding.MediaPipeEmbedder.MODEL_URL,
+                neuralEmbedder.modelFile(),
+            ) { pct -> _neuralStatus.value = "Downloading model… $pct%" }
+            neuralEmbedder.reset()
+            _neuralModelPresent.value = neuralEmbedder.isModelPresent()
+            routingEmbedder.refresh()
+            reindexIfNeuralActive()
+            _neuralStatus.value = when {
+                err != null -> "Download failed: ${err.message ?: err::class.java.simpleName}"
+                _neuralModelPresent.value -> "✓ Semantic model installed (~${com.rajasudhan.taskmind.data.source.embedding.MediaPipeEmbedder.MODEL_SIZE_MB} MB)."
+                else -> "Install failed."
+            }
+        }
+    }
+
+    /** Turn the neural embedder on/off; re-resolve routing and re-index into the active space. */
+    fun setNeuralEmbedderEnabled(enabled: Boolean) {
+        settingsManager.useNeuralEmbedder = enabled
+        _neuralEmbedderEnabled.value = enabled
+        routingEmbedder.refresh()
+        viewModelScope.launch { reindexIfNeuralActive() }
+    }
+
+    /** Delete the neural model to reclaim space; routing falls back to the lexical embedder. */
+    fun removeNeuralModel() {
+        val f = neuralEmbedder.modelFile()
+        val freedMb = if (f.exists()) f.length() / (1024 * 1024) else 0L
+        f.delete()
+        neuralEmbedder.reset()
+        _neuralModelPresent.value = neuralEmbedder.isModelPresent()
+        routingEmbedder.refresh()
+        _neuralStatus.value = if (freedMb > 0) "Removed — freed ~$freedMb MB." else "No model to remove."
+    }
+
+    /** Re-embed every note into whatever space is now active — backfill only fills what's missing. */
+    private suspend fun reindexIfNeuralActive() {
+        semanticIndex.backfill()
     }
 
     /** Delete the Whisper model to reclaim space. */

@@ -16,6 +16,7 @@ class SettingsManager @Inject constructor(
         private const val KEY_LLM_API_KEY = "llm_api_key"
         private const val KEY_WHISPER_SECOND_PASS = "whisper_second_pass"
         private const val KEY_USE_ON_DEVICE_LLM = "use_on_device_llm"
+        private const val KEY_USE_NEURAL_EMBEDDER = "use_neural_embedder"
         private const val KEY_ASK_ANSWERS = "ask_answers_enabled"
         private const val KEY_EVENT_DURATION_MINUTES = "event_duration_minutes"
         private const val KEY_CALENDAR_ID = "calendar_id"
@@ -59,6 +60,16 @@ class SettingsManager @Inject constructor(
         // On-device is the privacy-preserving default.
         get() = encryptedPrefs.getBoolean(KEY_USE_ON_DEVICE_LLM, true)
         set(value) = encryptedPrefs.edit().putBoolean(KEY_USE_ON_DEVICE_LLM, value).apply()
+
+    /**
+     * Opt-in neural embedder (#316): use the downloaded on-device model for semantic search/dedup instead
+     * of the built-in lexical one. Off by default — it needs a model download and only helps meaning-based
+     * recall, so the user turns it on deliberately. Search still works either way (the lexical embedder is
+     * always there); this only chooses which vector space backs the "related, no shared words" matching.
+     */
+    var useNeuralEmbedder: Boolean
+        get() = encryptedPrefs.getBoolean(KEY_USE_NEURAL_EMBEDDER, false)
+        set(value) = encryptedPrefs.edit().putBoolean(KEY_USE_NEURAL_EMBEDDER, value).apply()
 
     /**
      * Ask's answer layer: when on, a content question ("what did the electrician quote?") is answered
