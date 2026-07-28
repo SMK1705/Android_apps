@@ -26,6 +26,14 @@ interface Embedder {
     val searchFloor: Float
 
     /**
+     * Whether to mean-centre this embedder's vectors before comparing (#316). Neural sentence encoders
+     * are anisotropic — every embedding points roughly the same way, so raw cosine is uniformly high and
+     * a few "hub" vectors top every query. Subtracting the corpus centroid removes that shared direction
+     * and makes the residuals discriminate. The lexical hashing space doesn't need it, so this defaults off.
+     */
+    val meanCenter: Boolean get() = false
+
+    /**
      * Embed [text] into an L2-normalised vector (so cosine similarity is a plain dot product), or
      * null when this embedder can't produce one (e.g. a model-backed embedder with no model yet).
      */

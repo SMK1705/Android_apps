@@ -52,14 +52,41 @@ class SemanticIndex @Inject constructor(
      * inventing nonsense similarities. Empty when [query] can't be embedded or nothing is indexed.
      */
     suspend fun scores(query: String, floor: Float = searchFloor): Map<Int, Float> {
-        val q = embedder.embed(query) ?: return emptyMap()
-        val out = HashMap<Int, Float>()
-        for (e in dao.getAllEmbeddings(embedder.id)) {
+        val q0 = embedder.embed(query) ?: return emptyMap()
+        val stored = dao.getAllEmbeddings(embedder.id).mapNotNull { e ->
             val v = Vectors.fromBytes(e.vector)
-            if (v.size != q.size) continue // belt-and-braces: never cosine across dimensions
+            if (v.size == q0.size) e.noteId to v else null // never cosine across dimensions
+        }
+        if (stored.isEmpty()) return emptyMap()
+
+        // Anisotropic spaces (neural): remove the corpus centroid so the shared "hub" direction, which
+        // otherwise makes every note ~equally similar to any query, cancels out and the residuals
+        // discriminate. Centre both the query and each note by the SAME mean, then re-normalise so cosine
+        // is still a plain dot product. Lexical space is isotropic, so it's compared as-is.
+        val (q, vecs) = if (embedder.meanCenter) {
+            val mean = centroid(stored.map { it.second })
+            Vectors.normalize(subtract(q0, mean)) to stored.map { it.first to Vectors.normalize(subtract(it.second, mean)) }
+        } else {
+            q0 to stored
+        }
+
+        val out = HashMap<Int, Float>()
+        for ((id, v) in vecs) {
             val sim = Vectors.cosine(q, v)
-            if (sim >= floor) out[e.noteId] = sim
+            if (sim >= floor) out[id] = sim
         }
         return out
     }
+
+    /** Element-wise mean of a non-empty list of equal-length vectors — the corpus centroid. */
+    private fun centroid(vectors: List<FloatArray>): FloatArray {
+        val mean = FloatArray(vectors[0].size)
+        for (v in vectors) for (i in v.indices) mean[i] += v[i]
+        val n = vectors.size.toFloat()
+        for (i in mean.indices) mean[i] /= n
+        return mean
+    }
+
+    private fun subtract(a: FloatArray, b: FloatArray): FloatArray =
+        FloatArray(a.size) { a[it] - b[it] }
 }
