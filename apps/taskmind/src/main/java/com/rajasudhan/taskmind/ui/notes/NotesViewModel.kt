@@ -12,10 +12,13 @@ import com.rajasudhan.taskmind.data.source.embedding.SemanticIndex
 import com.rajasudhan.taskmind.ui.common.isOverdue
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -25,7 +28,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import javax.inject.Inject
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class NotesViewModel @Inject constructor(
     private val dao: TaskMindDao,
@@ -105,7 +108,15 @@ class NotesViewModel @Inject constructor(
     // list = loaded but nothing matches (UI shows the empty state). Both come from this one flow, so
     // the loading and empty states are always derived from the *displayed* query — never a stale one.
     val notes: StateFlow<List<Note>?> =
-        combine(_query, _showCompleted, _kindFilter, _tagFilter) { q, c, k, t -> Filters(q, c, k, t) }
+        combine(
+            // Debounce ONLY the typed query so a keystroke storm doesn't fire a full semantic pass each
+            // time — every pass embeds the query (a MediaPipe inference when the neural embedder is on),
+            // loads all vectors and re-centres them. Typing settles for [SEARCH_DEBOUNCE_MS] first; a
+            // blank query (clearing search / first load) isn't debounced so the list still appears at once.
+            // Filter toggles stay instant — they're cheap and users expect immediate feedback.
+            _query.debounce { if (it.isBlank()) 0L else SEARCH_DEBOUNCE_MS }.distinctUntilChanged(),
+            _showCompleted, _kindFilter, _tagFilter,
+        ) { q, c, k, t -> Filters(q, c, k, t) }
             .flatMapLatest { (q, completed, kind, tags) ->
                 val now = System.currentTimeMillis()
                 // OR within the tag set: a note matches if it carries any selected tag.
@@ -126,8 +137,12 @@ class NotesViewModel @Inject constructor(
                     q.isNotBlank() -> {
                         // Semantic + lexical search: keep every substring match, plus notes the query
                         // is semantically close to (meaning, not just keywords), ranked by relevance.
+                        // Score the query ONCE here (the embed + all-vector load) rather than inside the
+                        // per-emission map — the scores depend only on the query and the embeddings table,
+                        // not on the note list, so a background note write re-ranks without re-embedding.
+                        val scores = semanticIndex.scores(q)
                         val base = if (completed) dao.getCompletedNotes() else dao.getActiveNotes()
-                        base.map { list -> rankBySearch(q, list.filter { keep(it) }) }
+                        base.map { list -> rankWith(q, scores, list.filter { keep(it) }) }
                     }
                     completed -> dao.getCompletedNotes().map { list -> list.filter { keep(it) } }
                     else -> dao.getActiveNotes().map { list -> prioritise(list.filter { keep(it) }) }
@@ -221,8 +236,10 @@ class NotesViewModel @Inject constructor(
      * plus notes the query is semantically close to (via the embedding index), by relevance. Falls
      * back to plain substring matching when nothing is indexed yet.
      */
-    private suspend fun rankBySearch(q: String, notes: List<Note>): List<Note> {
-        val scores = semanticIndex.scores(q)
+    /** Rank [notes] with a query's already-computed semantic [scores]: substring (lexical) hits always
+     *  show and sort to the top, plus notes the query is semantically close to. No embedding here — the
+     *  caller does that once per query, so this stays cheap enough to re-run on every note-list emission. */
+    private fun rankWith(q: String, scores: Map<Int, Float>, notes: List<Note>): List<Note> {
         val ql = q.trim().lowercase()
         fun lexical(n: Note) =
             n.title.lowercase().contains(ql) || n.summary.lowercase().contains(ql) || n.body.lowercase().contains(ql)
@@ -275,5 +292,11 @@ class NotesViewModel @Inject constructor(
         } catch (e: Exception) {
             Long.MAX_VALUE
         }
+    }
+
+    private companion object {
+        /** Pause after the last keystroke before a search runs — long enough to skip mid-word passes,
+         *  short enough to feel instant. */
+        const val SEARCH_DEBOUNCE_MS = 220L
     }
 }
