@@ -2,7 +2,6 @@ package com.rajasudhan.taskmind.di
 
 import com.rajasudhan.taskmind.data.source.email.GmailApi
 import com.rajasudhan.taskmind.data.source.embedding.Embedder
-import com.rajasudhan.taskmind.data.source.embedding.HashingEmbedder
 import com.rajasudhan.taskmind.data.source.transcription.NativeWhisperEngine
 import com.rajasudhan.taskmind.data.source.transcription.WhisperEngine
 import com.rajasudhan.taskmind.data.source.understanding.LlmProvider
@@ -30,10 +29,11 @@ abstract class NetworkModule {
         routingLlmProvider: RoutingLlmProvider
     ): LlmProvider
 
+    // The routing embedder picks the opt-in neural model when enabled + present, else the lexical one (#316).
     @Binds
     @Singleton
     abstract fun bindEmbedder(
-        hashingEmbedder: HashingEmbedder
+        routingEmbedder: com.rajasudhan.taskmind.data.source.embedding.RoutingEmbedder
     ): Embedder
 
     // The native whisper.cpp engine isn't linked yet (#207); this binding makes the second pass a

@@ -169,6 +169,7 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.mediapipe.tasks.genai)
+    implementation(libs.mediapipe.tasks.text) // on-device text embeddings (#316)
     implementation(libs.mlkit.genai.prompt)
     // Android AppFunctions (#209): expose createTask/getItemsDueToday/snoozeItem to the system agent (Gemini).
     implementation(libs.appfunctions)

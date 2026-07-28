@@ -72,6 +72,9 @@ class SettingsScreenTest {
             mockk<com.rajasudhan.taskmind.data.source.DailyBriefScheduler>(relaxed = true),
             mockk<com.rajasudhan.taskmind.data.source.WeeklyWinsScheduler>(relaxed = true),
             mockk<com.rajasudhan.taskmind.data.source.AskConversationStore>(relaxed = true),
+            mockk<com.rajasudhan.taskmind.data.source.embedding.MediaPipeEmbedder>(relaxed = true),
+            mockk<com.rajasudhan.taskmind.data.source.embedding.RoutingEmbedder>(relaxed = true),
+            mockk<com.rajasudhan.taskmind.data.source.embedding.SemanticIndex>(relaxed = true),
             ApplicationProvider.getApplicationContext<Context>(),
         )
     }
