@@ -34,9 +34,16 @@ class MediaPipeEmbedder @Inject constructor(
     override val id = ID
     override val dimension = DIMENSION
 
-    // Neural cosine similarities sit higher and tighter than the lexical space's, so "related enough"
-    // is a different threshold. Conservative to start; tune against a labelled set before defaulting on.
-    override val searchFloor = 0.55f
+    // USE is strongly anisotropic (see #316 device calibration: every note scored 0.6–0.95 to ANY query),
+    // so its vectors are mean-centred before comparison; that's what makes cosine actually discriminate.
+    override val meanCenter = true
+
+    // Floor for the CENTRED space. Raw USE cosine was uniformly ~0.8 (useless); after mean-centring the
+    // distribution spreads to roughly [-0.4, +0.9] with mean ~0. On-device calibration (#316): genuine
+    // zero-overlap semantic matches land ~0.53–0.77, near-zero is noise — so 0.50 keeps the real matches
+    // and drops the bulk. (A couple of residual "hub" notes still sit ~0.5–0.7; acceptable for an opt-in
+    // fallback — full "all-but-the-top" PC removal would tighten it further if ever wanted.)
+    override val searchFloor = 0.50f
 
     private val loadMutex = Mutex()
     @Volatile private var embedder: TextEmbedder? = null

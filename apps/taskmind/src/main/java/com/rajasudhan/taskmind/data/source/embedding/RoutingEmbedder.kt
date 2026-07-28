@@ -39,6 +39,7 @@ class RoutingEmbedder @Inject constructor(
     override val id: String get() = active.id
     override val dimension: Int get() = active.dimension
     override val searchFloor: Float get() = active.searchFloor
+    override val meanCenter: Boolean get() = active.meanCenter
 
     /**
      * Embed with the active delegate ONLY — deliberately no cross-space fallback. A hashing vector tagged
