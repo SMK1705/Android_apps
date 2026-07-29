@@ -79,6 +79,16 @@ android {
         }
         debug {
             signingConfig = signingConfigs.getByName("debug")
+            // The published app IS this debug build (debug-signed so updates install in place and keep
+            // data — see release-apk.yml), so R8 shrinking has to live here to reach the shipped APK.
+            // Gated behind -Pshrink so ordinary local/CI debug builds stay fast and un-minified; only the
+            // release workflow (and a deliberate local check) opts in. Strips ~unused dex + resources.
+            val shrink = project.hasProperty("shrink")
+            isMinifyEnabled = shrink
+            isShrinkResources = shrink
+            if (shrink) {
+                proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            }
         }
     }
     compileOptions {
