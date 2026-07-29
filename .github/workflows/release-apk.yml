@@ -42,17 +42,21 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      - name: Assemble debug APKs (slim arm64 + universal fallback)
+      - name: Assemble debug APKs (slim+shrunk arm64 primary + universal fallback)
         run: |
           set -euo pipefail
           OUT=apps/taskmind/build/outputs/apk/debug
-          # Universal first (all ABIs) — the fallback for 32-bit ARM / x86 / emulators, which can't
-          # install an arm64-only APK (INSTALL_FAILED_NO_MATCHING_ABIS). Keep a copy before it's overwritten.
+          # Build the PRIMARY (arm64 + R8-shrunk) FIRST, on the fresh CI build dir. R8's smaller dex must
+          # pack on a clean tree: a -Pshrink build run AFTER a non-shrink one leaves ~20 MB of stale
+          # native-lib padding that eats the whole dex saving. Result is ~72 MB (vs ~199 MB universal).
+          ./gradlew :apps:taskmind:assembleDebug -PslimAbi -Pshrink --stacktrace
+          cp "$OUT/taskmind-debug.apk" taskmind-slim-primary.apk
+          # Then the universal fallback (all ABIs, un-minified) for 32-bit ARM / x86 / emulators, which
+          # can't install an arm64-only APK (INSTALL_FAILED_NO_MATCHING_ABIS). Not size-critical.
           ./gradlew :apps:taskmind:assembleDebug --stacktrace
-          cp "$OUT/taskmind-debug.apk" "$OUT/taskmind-universal-debug.apk"
-          # Slim arm64-only — ~106 MB lighter; overwrites taskmind-debug.apk so the STABLE download URL
-          # points at the small build every modern phone (arm64 since ~2019) actually uses.
-          ./gradlew :apps:taskmind:assembleDebug -PslimAbi --stacktrace
+          mv "$OUT/taskmind-debug.apk" "$OUT/taskmind-universal-debug.apk"
+          # Restore the slim+shrunk build as the stable taskmind-debug.apk (what modern phones download).
+          mv taskmind-slim-primary.apk "$OUT/taskmind-debug.apk"
 
       - name: Publish to the rolling "debug-latest" pre-release
         env:
@@ -65,7 +69,7 @@ jobs:
           DATE=$(date -u '+%Y-%m-%d %H:%M UTC')
           printf '%s\n\n%s\n\n%s\n' \
             "Auto-published debug APK from main @ ${SHORT} (build #${GITHUB_RUN_NUMBER}, ${DATE})." \
-            "Install on your phone: download **taskmind-debug.apk** below (arm64, ~93 MB — every phone since ~2019), open it, and allow your browser/Files app to install unknown apps. Signed with the debug key, so it updates an existing install in place and keeps your data." \
+            "Install on your phone: download **taskmind-debug.apk** below (arm64, ~72 MB — every phone since ~2019), open it, and allow your browser/Files app to install unknown apps. Signed with the debug key, so it updates an existing install in place and keeps your data." \
             "Old 32-bit ARM phone, an x86 device, or an emulator? Those can't install the arm64 build — grab **taskmind-universal-debug.apk** instead (all ABIs, larger)." > _release_notes.md
           # Recreate the rolling release so its tag points at this commit and the assets are replaced;
           # the tag (and therefore the download URL) stays stable across runs.

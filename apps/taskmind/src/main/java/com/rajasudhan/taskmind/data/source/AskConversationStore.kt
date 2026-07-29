@@ -2,6 +2,7 @@ package com.rajasudhan.taskmind.data.source
 
 import android.content.SharedPreferences
 import com.rajasudhan.taskmind.data.source.understanding.AskIntent
+import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,7 +21,12 @@ class AskConversationStore @Inject constructor(
     private val encryptedPrefs: SharedPreferences,
     moshi: Moshi,
 ) {
+    // @JsonClass => Moshi generates the adapter at compile time. Without it Moshi falls back to the
+    // reflective KotlinJsonAdapterFactory, which needs kotlin-reflect at runtime — and R8 strips that,
+    // crashing the Ask/Settings screens in the minified build (device-verified #316). Codegen has no
+    // runtime-reflection dependency, so it survives shrinking.
     /** One persisted turn: the user's line, or an assistant answer with the ids of the cards it showed. */
+    @JsonClass(generateAdapter = true)
     data class StoredTurn(
         val fromUser: Boolean,
         val text: String,
@@ -29,6 +35,7 @@ class AskConversationStore @Inject constructor(
         val noteIds: List<Int> = emptyList(), // rehydrated from Room on restore, never the note content
     )
 
+    @JsonClass(generateAdapter = true)
     data class StoredConversation(
         val turns: List<StoredTurn> = emptyList(),
         val intentHistory: List<AskIntent> = emptyList(), // #318 fold window, so multi-turn survives a restart
