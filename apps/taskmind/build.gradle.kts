@@ -36,9 +36,14 @@ android {
         // Native packaging spans the common device ABIs (see ndk.abiFilters); the whisper.cpp CMake
         // build stays arm64-only (externalNativeBuild.cmake.abiFilters) because it is an optional second pass.
         ndk {
-            // Package the prebuilt native libs (Vosk / Tesseract / SQLCipher / MediaPipe — all ship every
-            // ABI) so the APK installs beyond arm64: old 32-bit ARM phones and x86_64 emulators / ChromeOS.
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            // The native libs (Vosk / Tesseract / SQLCipher / MediaPipe) ship every ABI, ~55 MB per ABI.
+            // -PslimAbi ships ONLY arm64-v8a — every phone since ~2019 — dropping x86_64 (emulator/ChromeOS)
+            // and armeabi-v7a (old 32-bit ARM), which no real device downloading a release ever uses. That's
+            // ~106 MB off the published APK. The default keeps all three so the x86_64 emulator and 32-bit
+            // devices still work for local/CI testing; the release workflow builds with -PslimAbi.
+            abiFilters.clear()
+            abiFilters += if (project.hasProperty("slimAbi")) listOf("arm64-v8a")
+                else listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
         externalNativeBuild {
             cmake {
